@@ -149,7 +149,7 @@ function construirSnapshot(){
   // Properties, NO al snapshot público; lo sirve la webapp con PIN).
   try{ _auditar_(); }catch(e){ Logger.log('[auditoría] falló: ' + (e && e.message || e)); }
 
-  // Alertas de service/VTV (alertas-service-email.gs): encola para el mail diario
+  // Alertas de service/VTV (alertas.js): encola para el mail diario
   // de las 9 (lun-vie) y avisa por la App. Nunca debe tumbar el snapshot.
   try{ alertasService_(snap); }catch(e){ Logger.log('[alertas] falló: ' + (e && e.message || e)); }
 
@@ -267,6 +267,70 @@ function _buildTrabajos_(snap){
    lista de tareas con ESTADO Pendiente/Resuelto. Copia verbatim, sin lógica
    de KPI acá.
 ═══════════════════════════════════════════════════════════════════════ */
+// Planilla propia de la Tarja de flota (pestañas PENDIENTES, EQUIPOS, TARJAS_<año>).
+const TARJA_SHEET_ID = '1rO_6uisxlLTzcJepRy5uMBvQpxvvMIwm8d708TwgEMo';
+
+/**
+ * Suma a la matriz de TRAB_PEND las fallas ABIERTAS de la tarja (pestaña PENDIENTES), con la misma forma que
+ * tenían cuando la tarja las escribía en TRABAJOS PENDIENTES: ESTADO "Pendiente", RESPONSABLE "Tarja · operador",
+ * DESCRIPCION "ítem: comentario · foto: url", ID = id de la falla. Las que ya estén en la matriz (mismo ID) no se
+ * repiten. Devuelve cuántas agregó.
+ */
+function _agregarFallasTarja_(out){
+  const p = _readTab_(TARJA_SHEET_ID, 'PENDIENTES');
+  if(!p) return 0;
+  const col = function(header, nombre){ return header.map(function(x){ return String(x).trim().toLowerCase(); }).indexOf(nombre); };
+  const h = p.header;
+  const c = { id: col(h,'id'), tarja: col(h,'tarja_id'), equipo: col(h,'equipo'), fecha: col(h,'fecha_apertura'),
+              item: col(h,'item'), com: col(h,'comentario'), foto: col(h,'foto'), estado: col(h,'estado') };
+  if(c.id < 0 || c.equipo < 0 || c.estado < 0) throw new Error('PENDIENTES de la tarja sin columnas id/equipo/estado');
+  const ya = {};
+  for(let i = 1; i < out.length; i++){ const k = String(out[i][8] || '').trim(); if(k) ya[k] = true; }
+
+  // Nombre del equipo (como lo arma la tarja) y operador de la jornada donde se cargó la falla.
+  const equipos = {};
+  const e = _readTab_(TARJA_SHEET_ID, 'EQUIPOS');
+  if(e){
+    const ce = { cod: col(e.header,'codigo'), des: col(e.header,'descripcion'), mar: col(e.header,'marca'), mod: col(e.header,'modelo') };
+    e.rows.forEach(function(r){
+      const cod = _at_(r, ce.cod).toUpperCase();
+      if(cod) equipos[cod] = _at_(r, ce.des) || [_at_(r, ce.mar), _at_(r, ce.mod)].filter(Boolean).join(' ');
+    });
+  }
+  const operadorDe = {}, hojasVistas = {};
+  const operador = function(tarjaId, fecha){
+    if(!tarjaId || tarjaId === 'PD') return '';
+    const anio = String(fecha || '').slice(0, 4);
+    if(/^\d{4}$/.test(anio) && !hojasVistas[anio]){
+      hojasVistas[anio] = true;
+      const t = _readTab_(TARJA_SHEET_ID, 'TARJAS_' + anio);
+      if(t){
+        const ci = col(t.header,'id'), co = col(t.header,'operador');
+        if(ci >= 0 && co >= 0) t.rows.forEach(function(r){ const k = _at_(r, ci); if(k) operadorDe[k] = _at_(r, co); });
+      }
+    }
+    return operadorDe[tarjaId] || '';
+  };
+
+  let n = 0;
+  p.rows.forEach(function(r){
+    const id = _at_(r, c.id);
+    if(!id || ya[id] || _at_(r, c.estado).toLowerCase() !== 'abierto') return;
+    const cod = _at_(r, c.equipo).toUpperCase();
+    if(!_snapNormCod(cod)) return;
+    const fecha = _at_(r, c.fecha);                       // yyyy-MM-dd en la tarja → dd/MM/yyyy como el resto
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(fecha);
+    let desc = _at_(r, c.item);
+    if(_at_(r, c.com)) desc += ': ' + _at_(r, c.com);
+    if(_at_(r, c.foto)) desc += ' · foto: ' + _at_(r, c.foto);
+    const op = operador(_at_(r, c.tarja), fecha);
+    out.push([cod, equipos[cod] ? cod + ' — ' + equipos[cod] : cod, m ? m[3] + '/' + m[2] + '/' + m[1] : fecha, desc,
+              op ? 'Tarja · ' + op : 'Tarja', 'Pendiente', '', '', id]);
+    ya[id] = true; n++;
+  });
+  return n;
+}
+
 function _buildTrabajosPendientes_(snap){
   try{
     const t = _readTab_(SNAP_SRC.trabajos, 'TRABAJOS PENDIENTES');
@@ -292,13 +356,22 @@ function _buildTrabajosPendientes_(snap){
       out.push([cod, _at_(r, iEqu), _at_(r, iFec), _at_(r, iDes), _at_(r, iRes), _at_(r, iEst), _at_(r, iFRe), _at_(r, iDRe), _at_(r, iId)]);
       n++;
     }
+    // 7-dic-2026: las fallas que cargan los operarios en la tarja se leen DIRECTO de la planilla de la tarja.
+    // Antes la tarja las escribía en TRABAJOS PENDIENTES, pero un proceso automático de mantenimiento reescribe
+    // esa pestaña cada pocos minutos y se las lleva (estaban a la vista unos minutos por hora). Si esto falla,
+    // el resto de TRAB_PEND sale igual.
+    let nTarja = 0, errTarja = '';
+    try { nTarja = _agregarFallasTarja_(out); } catch(eT){ errTarja = String(eT && eT.message || eT); }
+    n += nTarja;
     _write_(snap, 'TRAB_PEND', out, true);
     const faltan = [];
     if(iCod < 0) faltan.push('CODIGO');
     if(iDes < 0) faltan.push('DESCRIPCION');
     if(iEst < 0) faltan.push('ESTADO');
-    return { tab:'TRAB_PEND', rows:n, status: faltan.length ? 'WARN' : 'OK',
-             detalle: faltan.length ? ('OJO: sin match de columna → ' + faltan.join(', ')) : '' };
+    const notas = [];
+    if(faltan.length) notas.push('OJO: sin match de columna → ' + faltan.join(', '));
+    notas.push(errTarja ? ('⚠ no pude leer las fallas de la tarja: ' + errTarja) : (nTarja + ' fallas de la tarja'));
+    return { tab:'TRAB_PEND', rows:n, status: (faltan.length || errTarja) ? 'WARN' : 'OK', detalle: notas.join(' | ') };
   }catch(e){ return { tab:'TRAB_PEND', rows:0, status:'ERROR', detalle:String(e && e.message || e) }; }
 }
 
@@ -732,10 +805,10 @@ function _buildService_(snap){
 function _buildHistVacios_(snap, rec){
   _write_(snap, 'REP_HIST',  [['N° ENTREGA','FECHA','EQUIPO','CÓDIGO','COSTO ENTREGA','RAZÓN ENTREGA','RESPONSABLE ENTREGA','ITEMS DETALLE']], true);
   _write_(snap, 'TRAB_HIST', [['CÓDIGO','EQUIPO','FECHA TRABAJO','LUGAR TRABAJO','PERSONAL TRABAJO','DESCRIPCIÓN TRABAJOS','TIEMPO PARADA','TIEMPO TRABAJO','RAZÓN TRABAJO']], true);
-  _write_(snap, 'TRAB_HIST58', [SNAP_HIST58_HEADER.slice()], true);
+  _write_(snap, 'TRAB_HIST58', [SNAP_HIST58_HEADER.slice()].concat(HIST_TRABAJOS_XLSX), true); // historicoTrabajos.js (oct-24→feb-26)
   // INDICADORES dado de baja (sin fuente nueva); pestaña vacía para no romper lecturas.
   _write_(snap, 'INDICADORES', [['']], false);
-  rec({ tab:'HIST(vacíos)', rows:0, status:'OK', detalle:'REP_HIST/TRAB_HIST/TRAB_HIST58/INDICADORES vacíos hasta backfill 2025' });
+  rec({ tab:'HIST(vacíos)', rows:0, status:'OK', detalle:'TRAB_HIST58='+HIST_TRABAJOS_XLSX.length+' filas del Excel histórico · REP_HIST/TRAB_HIST/INDICADORES vacíos' });
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
