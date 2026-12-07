@@ -10,7 +10,8 @@
   CSP estricta — deny-by-default.
   · script-src local + cdnjs (Chart.js con SRI).
   · connect-src: gviz (Google Sheets, lectura) + script.google(usercontent).com
-    (Web App de refresh on-demand). Cualquier otro host para fetch muere.
+    (Web App de refresh on-demand) + ingeco-plataforma.vercel.app (plataforma nueva:
+    tarjas y sesion de la App INGECO). Cualquier otro host para fetch muere.
   · require-trusted-types-for: innerHTML directo lanza TypeError; solo la policy
     nombrada 'ingecov-html' (definida en js/app.js) puede producir TrustedHTML.
   · style-src 'unsafe-inline' queda — el HTML tiene 161 atributos style="…"
@@ -21,7 +22,7 @@
     + Google Fonts (Barlow, que importa ingeco.css). Sin señal queda el respaldo
     mínimo de abajo y la Barlow autoalojada de fonts/fonts.css.
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdnjs.cloudflare.com https://app.ingecosa.com.ar https://marcoskatz-cmd.github.io; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://app.ingecosa.com.ar https://marcoskatz-cmd.github.io https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://docs.google.com https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'; require-trusted-types-for 'script'; trusted-types ingecov-html ingecov-sw default;">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdnjs.cloudflare.com https://app.ingecosa.com.ar https://marcoskatz-cmd.github.io; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://app.ingecosa.com.ar https://marcoskatz-cmd.github.io https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://docs.google.com https://script.google.com https://script.googleusercontent.com https://ingeco-plataforma.vercel.app; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'; require-trusted-types-for 'script'; trusted-types ingecov-html ingecov-sw default;">
 <title>Panel de Mantenimiento — INGECO</title>
 <!-- Estilo común INGECO (respaldo mínimo + ingeco.css + ingeco.js), antes de cualquier estilo propio -->
 <style>:root{--azul:#1e3a8a;--azul-claro:#2b4fb3;--azul-suave:#e6ecfb;--tinta:#0f1a3d;--teal:#0e8a7a;--teal-suave:#dcf1ee;--ambar:#d98f00;--ambar-suave:#fff1cf;--ambar-texto:#8a5a00;--alerta:#b8410e;--alerta-suave:#fbe6dc;--fondo:#f5f4f0;--fondo-2:#ebe9e3;--superficie:#fff;--texto:#171c2e;--texto-2:#5b6274;--texto-3:#8a90a0;--linea:#e2dfd7;--linea-fuerte:#c9c5bb;--radio:14px;--radio-s:10px;--barra-h:56px;--cuerpo:system-ui,sans-serif;--display:system-ui,sans-serif}[data-ig-volver]{display:none}</style>
