@@ -6,7 +6,7 @@
    Lee la API pública de la tarja (solo lectura). Todo el DOM del mapa se arma
    con nodos, no con strings: el CSP exige Trusted Types. */
 
-const TARJA_API = 'https://script.google.com/macros/s/AKfycbydf1RDfDnIPZs2uZaiXyZ7uPsmw67gUbQ1C2-NRcZkmg9OO4ZMQe45AyMTc75k0nEv/exec';
+const TARJA_API = 'https://ingeco-plataforma.vercel.app/api/tarjas';
 const TARJA_PANEL = 'https://tarjas.ingecosa.com.ar/panel.html';
 
 async function tarjaFetch(action, datos) {
