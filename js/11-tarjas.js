@@ -128,13 +128,14 @@ async function renderMapaTab() {
       p.lugar ? 'Obra: ' + p.lugar : '', p.lugar ? _el('br') : null,
       p.operador ? 'Operario: ' + p.operador : '', p.operador ? _el('br') : null,
       p.horom_tarja !== '' && p.horom_tarja != null ? 'Horómetro: ' + _tarjaNum(p.horom_tarja) + ' hs' : '', _el('br'),
-      'Posición del ' + String(p.ts_pos || '').slice(0, 16)
+      p.gps ? 'GPS: ' + (p.encendido === true ? 'motor encendido' : p.encendido === false ? 'motor apagado' : 'sin dato de motor') + (p.velocidad != null ? ' · ' + p.velocidad + ' km/h' : '') : '', p.gps ? _el('br') : null,
+      (p.gps ? 'Última señal: ' : 'Posición del ') + String(p.ts_pos || '').slice(0, 16)
     ]);
     L.marker([p.lat, p.lon], { icon: icono }).bindPopup(pop).addTo(_mapaCapa);
     limites.push([p.lat, p.lon]);
   });
   if (limites.length) _mapaFlota.fitBounds(limites, { padding: [30, 30], maxZoom: 14 });
   estado.textContent = limites.length
-    ? `${limites.length} equipo${limites.length === 1 ? '' : 's'} con posición. Se actualiza con cada foto de horómetro de la tarja.`
+    ? `${limites.length} equipo${limites.length === 1 ? '' : 's'} con posición. Los que tienen GPS se ven casi en vivo; el resto, con cada foto de horómetro de la tarja.`
     : 'Todavía ningún equipo mandó una foto con GPS desde la tarja.';
 }
