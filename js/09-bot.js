@@ -128,7 +128,7 @@ const BOT_TOOLS = [
       const comb=c?{unidad:c.unidad,cargas:c.cargas.length,totalLitros:Math.round(c.totalLitros||0),consumoPromedio:c.promedio!=null?+(+c.promedio).toFixed(2):null,ultimaLectura:c.ultimaHr,ultimaFecha:c.ultimaFecha,costoTotal:c.totalCosto!=null?Math.round(c.totalCosto):null,costoEstimado:!!c.costoEstimado}:null;
       return {
         equipo:eq,
-        service:{nivel:op.label,horasMalCargadas:op.horasMal?op.horasMal.motivo:undefined,restantes:op.horasMal?null:op.restantes,actual:op.hrActual,proximo:op.hrProximo,frecuencia:op.frecuencia||''},
+        service:{nivel:op.label,restantes:op.restantes,actual:op.hrActual,proximo:op.hrProximo,frecuencia:op.frecuencia||''},
         horometro:{actual:h.actual||null,proximo:h.proximo||null,mes:h.mes||''},
         vtv:vtv?{vencimiento:vtv.vencimiento,dias:vtv.dias}:null,
         pendientesAbiertos:pend,
