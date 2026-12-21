@@ -1031,7 +1031,42 @@ function operatividadEquipo(codN){
   const esFecha=v=>/^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(String(v||'').trim());
   const actualTxt = unidad==='días' ? (esFecha(sp.hrActual)?String(sp.hrActual).trim():'') : (hrActual!=null?fmtInt(hrActual)+' '+unidad:'');
   const proximoTxt= unidad==='días' ? (esFecha(sp.estHrKm)?String(sp.estHrKm).trim():'') : (hrProximo!=null?fmtInt(hrProximo)+' '+unidad:'');
+  // Horas/km mal cargados (pedido de Marcos 21-dic-2026: "separemos los service
+  // vencidos de los equipos con hs mal cargadas"). Si la lectura actual es
+  // físicamente imposible, el "vencido" es un error de carga, no un service
+  // atrasado: sale de crítico y va a su propia lista para corregir la planilla.
+  const horasMal=_horasMalCargadas(sp,unidad,hrActual,numHr(sp.ultHrKm));
+  if(horasMal){
+    return{nivel:'revisar',color:'var(--violet)',label:'Horas a revisar',horasMal,
+           estadoOriginal:String(sp.estado||'').replace(/[^\p{L} ]/gu,'').trim()||label,restantes,hrActual,hrProximo,fuente,frecuencia:sp.frecuencia,unidad,actualTxt,proximoTxt};
+  }
   return{nivel,color,label,restantes,hrActual,hrProximo,fuente,frecuencia:sp.frecuencia,unidad,actualTxt,proximoTxt};
+}
+// Topes físicos: un equipo no puede sumar más de 24 hr por día, ni un vehículo
+// más de 1.500 km por día. Con los datos de dic-2026 lo normal es ≤6 hr/día y
+// ≤190 km/día; los errores de carga (un dígito de más) dan 490–2.900 hr/día.
+// También se marca un horómetro que quedó claramente POR DEBAJO del último
+// service (unos pocos hr de diferencia son normales: la lectura del service
+// suele ser más fresca que la del resumen).
+const HRS_TOPE_DIA={hr:24,km:1500}, HRS_RETROCESO_MAX={hr:50,km:500};
+function _horasMalCargadas(sp,unidad,actual,ultService){
+  if(unidad!=='hr'&&unidad!=='km')return null;
+  if(actual==null||ultService==null)return null;
+  const delta=actual-ultService;
+  const u=unidad;
+  if(delta< -HRS_RETROCESO_MAX[u]){
+    return{tipo:'retroceso',ultService,actual,delta,
+      motivo:`La lectura actual (${fmtInt(actual)} ${u}) es menor que la del último service (${fmtInt(ultService)} ${u}): bajó ${fmtInt(-delta)} ${u}.`};
+  }
+  const f=_parseDate(sp.ultFecha);
+  if(!f)return null;
+  const dias=Math.max(1,Math.round((Date.now()-f.getTime())/86400000));
+  if(delta>HRS_TOPE_DIA[u]*dias){
+    const porDia=Math.round(delta/dias);
+    return{tipo:'imposible',ultService,actual,delta,dias,porDia,
+      motivo:`Del último service (${fmtInt(ultService)} ${u}, ${sp.ultFecha}) al actual (${fmtInt(actual)} ${u}) hay ${fmtInt(delta)} ${u} en ${fmtInt(dias)} días: ${fmtInt(porDia)} ${u}/día, imposible (tope ${fmtInt(HRS_TOPE_DIA[u])}). Probable dígito de más.`};
+  }
+  return null;
 }
 
 /* ═══════════════════════════════════════════════════════

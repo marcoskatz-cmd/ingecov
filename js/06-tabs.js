@@ -855,8 +855,15 @@ function renderServiceTab(){
       frecuencia: op.frecuencia||sp[codN].frecuencia||'',
       unidad: op.unidad||unidadDeEquipo(codigo),
       ultFecha: sp[codN].ultFecha||'',
+      horasMal: op.horasMal||null,
+      estadoOriginal: op.estadoOriginal||'',
     };
   });
+  // Horas mal cargadas: fuera de la tabla de prioridad (su "vencido" es un error
+  // de carga, no un service atrasado) y en su propio bloque para corregir.
+  const malCargadas=rows.filter(r=>r.horasMal);
+  for(let i=rows.length-1;i>=0;i--)if(rows[i].horasMal)rows.splice(i,1);
+  const tituloEl=document.getElementById('svcTitulo');
   rows.sort((a,b)=>{
     const ta=TIER[a.nivel]==null?9:TIER[a.nivel], tb=TIER[b.nivel]==null?9:TIER[b.nivel];
     if(ta!==tb)return ta-tb;
@@ -888,6 +895,25 @@ function renderServiceTab(){
       <div class="svc-num">${r.ultFecha||'—'}</div>
     </div>`;
   });
+  const malWrap=document.getElementById('svcMalWrap');
+  if(malWrap){
+    if(!malCargadas.length){ malWrap.hidden=true; malWrap.textContent=''; }
+    else{
+      malCargadas.sort((a,b)=>String(a.codigo).localeCompare(String(b.codigo)));
+      malWrap.hidden=false;
+      setHTML(malWrap, html`<div class="svc-mal-head">
+          <span class="svc-mal-dot"></span>
+          <span class="svc-mal-tit">Horas mal cargadas</span>
+          <span class="mono svc-mal-n">${malCargadas.length}</span>
+        </div>
+        <div class="svc-mal-sub">La lectura de horas/km no puede ser real, así que no se sabe si el service está vencido. No cuentan como vencidos: corregir la lectura en la planilla de service.</div>
+        ${malCargadas.map(r=>html`<div class="svc-mal-row" data-action="_irAEquipoDesdeKpi" data-arg="${r.codigo}" title="Abrir detalle del equipo">
+          <div class="svc-mal-top"><span class="svc-cod">${r.codigo}</span><span class="svc-mal-nom">${r.nombre||'—'}</span>${r.estadoOriginal?html`<span class="svc-mal-est" title="Lo que dice hoy la planilla">la planilla dice ${r.estadoOriginal.toLowerCase()}</span>`:''}</div>
+          <div class="svc-mal-mot">${r.horasMal.motivo}</div>
+        </div>`)}`);
+    }
+  }
+  if(tituloEl)tituloEl.textContent='prioridad de service — todos los equipos (más vencidos primero)'+(malCargadas.length?` · sin los ${malCargadas.length} de horas mal cargadas`:'');
   setHTML(wrap, html`${head}${body}`);
 }
 function _irAEquipoDesdeKpi(codigo){
@@ -1231,6 +1257,7 @@ function _consultaChecklistHTML(codigo, info, pendAbiertos, op, vtv, recurrencia
     : html`<div class="no-data">Sin trabajos pendientes.</div>`;
 
   const svcTxt = op.nivel==='sin-datos' ? 'Sin datos de service'
+    : op.horasMal ? 'Horas mal cargadas · corregir la planilla de service'
     : `${op.label}${op.restantes!=null?(op.restantes>=0?` · faltan ${fmtInt(op.restantes)}`:` · vencido hace ${fmtInt(Math.abs(op.restantes))}`):''}`;
 
   const vtvTxt = !vtv ? 'Sin VTV cargada'

@@ -68,13 +68,14 @@ function renderDashboard(pendientesRaw,entregasMesParsed){
   // Service: operatividad de cada equipo del PROGRAMA DE TRABAJOS DE SERVICE.
   // operatividadEquipo() ya resuelve la hr/km actual (combustible > programa de service)
   // y clasifica en holgado / intermedio / critico. Armamos la lista de críticos para el modal.
-  let serviceCritico=0, serviceAmber=0, serviceGreen=0, serviceConDatos=0;
+  let serviceCritico=0, serviceAmber=0, serviceGreen=0, serviceConDatos=0, serviceRevisar=0;
   const sp=window._servicePanel||{};
   const _criticosList=[];
   for(const codN of Object.keys(sp)){
     const op=operatividadEquipo(codN);
     if(op.nivel==='sin-datos')continue;
     serviceConDatos++;
+    if(op.nivel==='revisar'){ serviceRevisar++; continue; }
     if(op.nivel==='critico'){
       serviceCritico++;
       const info=(window._estadoEquipos||{})[codN]||{};
@@ -111,7 +112,7 @@ function renderDashboard(pendientesRaw,entregasMesParsed){
 
   const serviceClass=serviceCritico>0?'red':(serviceAmber>0?'amber':'green');
   const serviceSub=serviceConDatos>0
-    ? `${serviceAmber} intermedio · ${serviceGreen} holgado · ${Object.keys(sp).length-serviceConDatos} sin datos`
+    ? `${serviceAmber} intermedio · ${serviceGreen} holgado · ${Object.keys(sp).length-serviceConDatos} sin datos${serviceRevisar?` · ${serviceRevisar} con horas mal cargadas`:''}`
     : (Object.keys(sp).length>0 ? 'falta cargar rangos/frecuencia' : 'sin datos en PROGRAMA DE SERVICE');
 
   // VTV crítica: vehículos con ≤VTV_UMBRAL_DIAS días para vencer, o ya vencidos
@@ -424,7 +425,9 @@ async function toggleEquipoDetail(codigo,cardEl){
     const estadoColor=op.color;
     const estadoLabel=op.label.toUpperCase();
     const restantes=op.restantes;
-    const restantesTxt=restantes!=null?(restantes>=0?`faltan ${restantes.toLocaleString('es-AR')}`:`vencido ${Math.abs(restantes).toLocaleString('es-AR')}`):'';
+    const restantesTxt=op.horasMal?'no se calcula: la lectura está mal cargada'
+      :restantes!=null?(restantes>=0?`faltan ${restantes.toLocaleString('es-AR')}`:`vencido ${Math.abs(restantes).toLocaleString('es-AR')}`):'';
+    const horasMalHTML=op.horasMal?`<div style="padding:8px 14px;border-bottom:1px solid var(--border);font-size:12px;color:var(--text2);background:var(--violet-tint)">${esc(op.horasMal.motivo)} Corregir en la planilla de service.</div>`:'';
 
     horHTML=`
     <div style="background:var(--bg3);border:1px solid var(--border);border-left:3px solid ${estadoColor};margin-bottom:12px">
@@ -434,6 +437,7 @@ async function toggleEquipoDetail(codigo,cardEl){
           ${restantesTxt?`<span style="font-family:var(--display);font-variant-numeric:tabular-nums;font-size:11px;color:var(--text2)">${restantesTxt}</span>`:''}
         </div>
       </div>
+      ${horasMalHTML}
       <div style="display:flex;flex-wrap:wrap">
         <div style="flex:1;min-width:140px;padding:10px 14px;border-right:1px solid var(--border)">
           <div style="font-family:var(--display);font-variant-numeric:tabular-nums;font-size:9px;text-transform:uppercase;letter-spacing:.08em;color:var(--text3);margin-bottom:3px">Última lectura hr/km</div>
