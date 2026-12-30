@@ -532,7 +532,8 @@ function _buildCombustible_(snap){
     // Fuente actual (ago-2026): 'ESTADO HORÓMETRO/ODÓMETRO' (agregaron "/ODÓMETRO").
     const iEst = _idx_(h, ['ESTADO HORÓMETRO/ODÓMETRO','ESTADO HORÓMETRO','ESTADO HOROMETRO','ESTADO']);
     // Fuente actual (ago-2026): 'HORÓMETRO/ODÓMETRO ACTUAL (HR/KM)' (antes 'HORÓMETRO ACTUAL (HR)').
-    const iHr  = _idx_(h, ['HORÓMETRO/ODÓMETRO ACTUAL (HR/KM)','HOROMETRO ACTUAL HR','HORÓMETRO ACTUAL','HOROMETRO ACTUAL']);
+    // Visto el 30-dic-2026: la columna ahora se llama 'HORÓMETRO/ODÓMETRO (HR/KM)' (sin "ACTUAL").
+    const iHr  = _idx_(h, ['HORÓMETRO/ODÓMETRO (HR/KM)','HORÓMETRO/ODÓMETRO','HORÓMETRO/ODÓMETRO ACTUAL (HR/KM)','HOROMETRO ACTUAL HR','HORÓMETRO ACTUAL','HOROMETRO ACTUAL']);
     const iLit = _idx_(h, ['CANTIDAD (L)','CANTIDAD','LITROS']);
     const iTip = _idx_(h, ['TIPO COMBUSTIBLE','TIPO DE COMBUSTIBLE','TIPO']);
     // Fuente actual: 'LUGAR ENTREGA/OBRA PARTICULAR'.
@@ -563,7 +564,7 @@ function _buildCombustible_(snap){
     //    RESPONSABLE · OBRA PARTICULAR · OBRA GENERAL
     let nCam = 0;
     try{
-      const tc = _readTabByHeader_(SNAP_SRC.combCamionetas, ['REMITO INTERNO']);
+      const tc = _readTabByHeader_(SNAP_SRC.combCamionetas, ['REMITO INTERNO','ORDEN CARGA']); // 'ORDEN CARGA': visto el 30-dic-2026
       if(tc){
         const hc = tc.header;
         const cCod = _idx_(hc, ['CÓDIGO','CODIGO','CÓDIGO INTERNO','CODIGO INTERNO']);
@@ -572,8 +573,8 @@ function _buildCombustible_(snap){
         const cTip = _idx_(hc, ['TIPO COMBUSTIBLE','TIPO DE COMBUSTIBLE','TIPO']);
         const cObr = _idx_(hc, ['OBRA PARTICULAR','OBRA GENERAL','OBRA']);
         const cRes = _idx_(hc, ['RESPONSABLE','OPERARIO','CHOFER']);
-        const cRem = _idx_(hc, ['REMITO INTERNO','REMITO']);
-        const cOdo = _idx_(hc, ['ODÓMETRO KM','ODOMETRO KM','ODÓMETRO','ODOMETRO']);
+        const cRem = _idx_(hc, ['REMITO INTERNO','REMITO','ORDEN CARGA']);
+        const cOdo = _idx_(hc, ['HORÓMETRO/ODÓMETRO (HR/KM)','HORÓMETRO/ODÓMETRO','ODÓMETRO KM','ODOMETRO KM','ODÓMETRO','ODOMETRO']);
         for(const r of tc.rows){
           const cod = _at_(r, cCod);
           if(!_snapNormCod(cod)) continue;   // "Bidón"/Obra sin código → se ignoran
@@ -596,6 +597,8 @@ function _buildCombustible_(snap){
     if(iEst < 0) faltan.push('ESTADO');
     if(iCod < 0) faltan.push('CODIGO');
     if(iLit < 0) faltan.push('CANTIDAD');
+    // Si la planilla de camionetas cambia de nombres, que se vea en META en vez de perderse en silencio.
+    if(!nCam) faltan.push('CAMIONETAS (0 cargas leídas)');
     const detCam = nCam ? ('camionetas: '+nCam) : '';
     return { tab:'COMBUSTIBLE', rows:n+nCam, status: faltan.length ? 'WARN' : 'OK',
              detalle: (faltan.length ? ('OJO: sin match de columna → ' + faltan.join(', ') + (detCam?' · ':'')) : '') + detCam };
