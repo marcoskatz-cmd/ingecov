@@ -128,6 +128,7 @@ function construirSnapshot(){
   const snap = _getOrCreateSnapshotSS_();
   const meta = [];
   const errores = [];
+  _COLS_FALTAN = [];                // columnas.js: columnas que no se encuentren en esta corrida
   const rec = r => { meta.push(r); if(r.status !== 'OK') errores.push(r); };
 
   rec(_buildCodigos_(snap));        // COD_V / COD_L / COD_P / COD_S
@@ -148,6 +149,9 @@ function construirSnapshot(){
   // Auditoría de consistencia de cargas (resultado PRIVADO: va a Script
   // Properties, NO al snapshot público; lo sirve la webapp con PIN).
   try{ _auditar_(); }catch(e){ Logger.log('[auditoría] falló: ' + (e && e.message || e)); }
+
+  // Aviso por mail si falta una columna o una pestaña (columnas.js). Nunca debe tumbar el snapshot.
+  try{ columnasRevisar_(meta); }catch(e){ Logger.log('[columnas] falló: ' + (e && e.message || e)); }
 
   // Alertas de service/VTV (alertas.js): encola para el mail diario
   // de las 9 (lun-vie) y avisa por la App. Nunca debe tumbar el snapshot.
@@ -202,6 +206,8 @@ function _buildCodigos_(snap){
     const iTen = _idx_(h, ['TIPO EQUIPO','TENENCIA','PROPIEDAD']);
     const iAno = _idx_(h, ['AÑO FABRICACIÓN','AÑO FABRICACION','AÑO','AÑO DE FABRICACIÓN','MODELO AÑO']);
 
+    _exigir_('Lista de equipos', { 'código':iCod, 'clasificación':iCla, 'patente':iPat, 'estado':iEst, 'ubicación':iUbi }, h);
+
     const buckets = { V:[COD_OUT_HEADER.slice()], L:[COD_OUT_HEADER.slice()], P:[COD_OUT_HEADER.slice()], S:[COD_OUT_HEADER.slice()] };
     let n = 0;
     for(const r of t.rows){
@@ -245,6 +251,8 @@ function _buildTrabajos_(snap){
     const iTie = _idx_(h, ['T. TRABAJO (H)','T. TRABAJO','TIEMPO TRABAJO','TIEMPO','TIEMPO TRABAJO (hr)']);
     const iPar = _idx_(h, ['T. PARADA (H)','T. PARADA','TIEMPO PARADA','TIEMPO PARADA (hr)']);
     const iRaz = _idx_(h, ['RAZÓN','RAZON','RAZÓN TRABAJO','RAZÓN 1']);
+
+    _exigir_('Trabajos realizados', { 'código':iCod, 'fecha':iFec, 'lugar':iLug, 'personal':iPer, 'descripción':iDes, 'tiempo de trabajo':iTie, 'tiempo de parada':iPar, 'razón':iRaz }, h);
 
     const out = [['CÓDIGO','EQUIPO','FECHA TRABAJO','LUGAR TRABAJO','PERSONAL TRABAJO','DESCRIPCIÓN TRABAJOS','TIEMPO PARADA','TIEMPO TRABAJO','RAZÓN TRABAJO']];
     let n = 0;
@@ -368,6 +376,7 @@ function _buildTrabajosPendientes_(snap){
     if(iCod < 0) faltan.push('CODIGO');
     if(iDes < 0) faltan.push('DESCRIPCION');
     if(iEst < 0) faltan.push('ESTADO');
+    _exigir_('Trabajos pendientes', { 'código':iCod, 'descripción':iDes, 'estado':iEst }, h);
     const notas = [];
     if(faltan.length) notas.push('OJO: sin match de columna → ' + faltan.join(', '));
     notas.push(errTarja ? ('⚠ no pude leer las fallas de la tarja: ' + errTarja) : (nTarja + ' fallas de la tarja'));
@@ -424,6 +433,8 @@ function _buildRepuestos_(snap){
     // tienen (ni necesitan) un N° PEDIDO vinculado — el browser las excluye de
     // la lista de "entregas sin pedido vinculado" para no marcarlas como falla.
     const iTip = _idx_(h, ['TIPO ENTREGA']);
+
+    _exigir_('Entregas de repuestos', { 'número de entrega':iNro, 'fecha':iFec, 'código':iCod, 'costo':iCos, 'detalle de repuestos':iIte, 'número de pedido':iPed }, h);
 
     const out = [['N° ENTREGA','FECHA','EQUIPO','CÓDIGO','COSTO ENTREGA','RAZÓN ENTREGA','RESPONSABLE ENTREGA','ITEMS DETALLE','EQUIPOS IMPUTADOS','N° PEDIDO','TIPO ENTREGA']];
     let n = 0, nMulti = 0;
@@ -501,6 +512,8 @@ function _buildPedidos_(snap){
     // del archivo tiene los números de pedido como valores).
     const cNro = iNro >= 0 ? iNro : 0;
 
+    _exigir_('Pedidos de repuestos', { 'fecha':iFec, 'código':iCod, 'descripción':iDes, 'estado':iEst, 'número de orden':iOrd, 'número de entrega':iEnt }, h);
+
     const out = [['N°','FECHA','EQUIPO','CÓDIGO','DESCRIPCIÓN','ESTADO','N° ORDEN','N° ENTREGA']];
     let n = 0;
     for(const r of t.rows){
@@ -540,6 +553,8 @@ function _buildCombustible_(snap){
     const iLug = _idx_(h, ['LUGAR ENTREGA OBRA PARTICULAR','LUGAR ENTREGA','LUGAR']);
     const iOpe = _idx_(h, ['OPERARIO']);
 
+    _exigir_('Combustible pesados (Casares)', { 'código':iCod, 'fecha':iFec, 'estado del horómetro':iEst, 'horómetro':iHr, 'litros':iLit, 'tipo de combustible':iTip, 'lugar':iLug, 'operario':iOpe }, h);
+
     const out = [['CODIGO','FECHA','ESTADO','HOROMETRO ACTUAL','CANTIDAD','TIPO','LUGAR','OPERARIO','OBSERVACIONES']];
     let n = 0;
     for(const r of t.rows){
@@ -575,6 +590,7 @@ function _buildCombustible_(snap){
         const cRes = _idx_(hc, ['RESPONSABLE','OPERARIO','CHOFER']);
         const cRem = _idx_(hc, ['REMITO INTERNO','REMITO','ORDEN CARGA']);
         const cOdo = _idx_(hc, ['HORÓMETRO/ODÓMETRO (HR/KM)','HORÓMETRO/ODÓMETRO','ODÓMETRO KM','ODOMETRO KM','ODÓMETRO','ODOMETRO']);
+        _exigir_('Combustible camionetas', { 'código':cCod, 'fecha':cFec, 'litros':cLit, 'tipo de combustible':cTip, 'obra':cObr, 'operario':cRes, 'horómetro/odómetro':cOdo }, hc);
         for(const r of tc.rows){
           const cod = _at_(r, cCod);
           if(!_snapNormCod(cod)) continue;   // "Bidón"/Obra sin código → se ignoran
@@ -598,7 +614,7 @@ function _buildCombustible_(snap){
     if(iCod < 0) faltan.push('CODIGO');
     if(iLit < 0) faltan.push('CANTIDAD');
     // Si la planilla de camionetas cambia de nombres, que se vea en META en vez de perderse en silencio.
-    if(!nCam) faltan.push('CAMIONETAS (0 cargas leídas)');
+    if(!nCam){ faltan.push('CAMIONETAS (0 cargas leídas)'); _exigir_('Combustible camionetas', { 'ninguna carga leída':-1 }, []); }
     const detCam = nCam ? ('camionetas: '+nCam) : '';
     return { tab:'COMBUSTIBLE', rows:n+nCam, status: faltan.length ? 'WARN' : 'OK',
              detalle: (faltan.length ? ('OJO: sin match de columna → ' + faltan.join(', ') + (detCam?' · ':'')) : '') + detCam };
@@ -653,6 +669,7 @@ function _buildCombLivianos_(snap){
     if(iOdo < 0) faltan.push('ODOMETRO');
     if(iPat < 0) faltan.push('PATENTE');
     if(iLit < 0) faltan.push('LITROS');
+    _exigir_('Combustible livianos (Sanz)', { 'fecha':iFec, 'patente':iPat, 'litros':iLit, 'odómetro':iOdo, 'precio total':iTot }, h);
     const det = faltan.length ? ('OJO: sin match de columna → ' + faltan.join(', ')) : '';
     return { tab:'COMB_LIVIANOS', rows:n, status: faltan.length ? 'WARN' : 'OK', detalle:det };
   }catch(e){ return { tab:'COMB_LIVIANOS', rows:0, status:'ERROR', detalle:String(e && e.message || e) }; }
@@ -694,6 +711,8 @@ function _buildService_(snap){
     const iPro = _idx_(h, ['PRÓXIMO SERVICE','PROXIMO SERVICE','PROX','HR/KM/FECHA PRÓXIMO SERVICE']);
     const iOpv = _idx_(h, ['OPERATIVIDAD']);
     const iEst = _idx_(h, ['ESTADO']);
+
+    _exigir_('Services (resumen)', { 'código':iCod, 'frecuencia':iFre, 'horas o km actuales':iAct, 'fecha del último service':iUFe, 'horas del último service':iUHr, 'próximo service':iPro, 'operatividad':iOpv }, h);
 
     // ── Base: filas del RESUMEN tal cual (frecuencia, desc, patente + fallback) ──
     const base = {}; // cod -> {desc,pat,frec,ultFecha,ultHr,actual,prox,oper,est}
@@ -893,6 +912,7 @@ function _buildVTV_(snap){
       n++;
     }
     _write_(snap, 'VTV', out, true);
+    if(iVen < 0) _exigir_('VTV', { 'vencimiento':iVen }, []);
     return { tab:'VTV', rows:n, status: iVen < 0 ? 'WARN' : 'OK', detalle: iVen < 0 ? 'OJO: no encontré columna VENCIMIENTO VTV' : '' };
   }catch(e){ return { tab:'VTV', rows:0, status:'ERROR', detalle:String(e && e.message || e) }; }
 }
@@ -1182,7 +1202,7 @@ function _auditar_(){
     if(!t) return null;
     const ix = {};
     for(const k in cols) ix[k] = _idx_(t.header, cols[k]);
-    return { rows: t.rows, ix };
+    return { rows: t.rows, ix, header: t.header };
   };
 
   const SRC = {
@@ -1195,10 +1215,10 @@ function _auditar_(){
         prox:['HR/KM/FECHA PRÓXIMO SERVICE'] }),
     'COMB PESADOS': leer(SNAP_SRC.combPesados, ['ENTREGAS'],
       { cod:['CÓDIGO','CODIGO'], pat:['N° SERIE/PATENTE','PATENTE'], fec:['FECHA'],
-        hr:['HORÓMETRO ACTUAL','HOROMETRO ACTUAL'] }),
+        hr:['HORÓMETRO/ODÓMETRO (HR/KM)','HORÓMETRO/ODÓMETRO','HORÓMETRO/ODÓMETRO ACTUAL (HR/KM)','HORÓMETRO ACTUAL','HOROMETRO ACTUAL'] }),
     'COMB LIVIANOS': leer(SNAP_SRC.combLivianos, ['ENTREGAS'],
       { cod:['CÓDIGO','CODIGO'], pat:['N° SERIE/PATENTE','PATENTE'], fec:['FECHA'],
-        hr:['HORÓMETRO/ODÓMETRO','HOROMETRO/ODOMETRO','ODÓMETRO'] }),
+        hr:['HORÓMETRO/ODÓMETRO (HR/KM)','HORÓMETRO/ODÓMETRO','HOROMETRO/ODOMETRO','ODÓMETRO (KM)','ODÓMETRO'] }),
   };
 
   // ── R1 + R6 por fuente · además junta serie temporal para R2 ──
@@ -1206,6 +1226,7 @@ function _auditar_(){
   for(const nombre in SRC){
     const s = SRC[nombre];
     if(!s){ add('R5','pipeline',0,'', 'no pude leer la fuente '+nombre); continue; }
+    _exigir_('Auditoría · '+nombre, s.ix, s.header);
     s.rows.forEach((r, i) => {
       const fila = i + 2;
       const cod = _at_(r, s.ix.cod);

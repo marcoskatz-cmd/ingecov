@@ -138,6 +138,12 @@ function doGet(e) {
   // Diagnóstico del sistema de alertas (alertas.js): estado guardado por
   // equipo + foto de lo que hoy está en zona de aviso. Solo lee, no manda
   // mail.
+  // ?ep=columnas&key=… → columnas que el panel no encuentra (columnas.js); &probar=1 manda un mail de prueba.
+  if (params.ep === 'columnas') {
+    try { var ce = columnasEstado(String(params.probar || '') === '1'); ce.ok = true; return _refreshJson(ce); }
+    catch (cer) { return _refreshJson({ ok: false, error: String(cer && cer.message || cer) }); }
+  }
+
   if (params.ep === 'alertas') {
     try {
       var araw = PropertiesService.getScriptProperties().getProperty('ALERTAS_SVC_ESTADO');
